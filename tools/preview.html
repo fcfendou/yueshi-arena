@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>模型预览 · 神武月 / 战无炎</title>
+<link rel="icon" href="data:,">
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#0b0f1a}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"../vendor/three.module.js"}}</script>
+</head>
+<body>
+<script type="module">
+import * as THREE from 'three';
+import { Shenwuyue } from '../js/models/shenwuyue.js';
+import { Zhanwuyan } from '../js/models/zhanwuyan.js';
+
+const q = new URLSearchParams(location.search);
+const petName = q.get('pet') || 'shenwuyue';
+const yawDeg = +(q.get('yaw') || 0);
+const pitchDeg = +(q.get('pitch') || 8);
+const dist = +(q.get('dist') || 7.5);
+const ty = +(q.get('ty') || 1.5);
+const clip = q.get('clip') || 'idle';
+const clipT = +(q.get('t') || 0.7);
+const bg = q.get('bg') || 'dark';
+const cameraMode = q.get('cam') || 'orbit';
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.95;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(bg === 'dark' ? 0x0d1322 : 0x1b2236);
+scene.fog = new THREE.FogExp2(0x0d1322, 0.018);
+
+// 环境贴图（程序化）
+function makeEnv() {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 512;
+  const x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, 0, 512);
+  g.addColorStop(0, '#1b2d55'); g.addColorStop(0.42, '#395a8f'); g.addColorStop(0.5, '#c7d6ef');
+  g.addColorStop(0.56, '#3b3a52'); g.addColorStop(1, '#0b0e18');
+  x.fillStyle = g; x.fillRect(0, 0, 1024, 512);
+  // 光斑
+  for (const [cx, cy, r, col] of [[220, 150, 130, '#9fdcff'], [760, 190, 180, '#ffcf8a'], [500, 80, 80, '#ffffff']]) {
+    const gg = x.createRadialGradient(cx, cy, 0, cx, cy, r);
+    gg.addColorStop(0, col); gg.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = gg; x.fillRect(0, 0, 1024, 512);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.mapping = THREE.EquirectangularReflectionMapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const pm = new THREE.PMREMGenerator(renderer);
+  const env = pm.fromEquirectangular(tex).texture;
+  pm.dispose(); tex.dispose();
+  return env;
+}
+scene.environment = makeEnv();
+
+const camera = new THREE.PerspectiveCamera(34, innerWidth / innerHeight, 0.1, 100);
+const yaw = yawDeg * Math.PI / 180, pitch = pitchDeg * Math.PI / 180;
+camera.position.set(Math.sin(yaw) * Math.cos(pitch) * dist, ty + Math.sin(pitch) * dist, Math.cos(yaw) * Math.cos(pitch) * dist);
+camera.lookAt(0, ty, 0);
+
+// 灯光
+scene.add(new THREE.HemisphereLight(0x8fb8ee, 0x241c2c, 0.5));
+const key = new THREE.DirectionalLight(0xcfe4ff, 2.1);
+key.position.set(-5, 8, 6); key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+Object.assign(key.shadow.camera, { left: -5, right: 5, top: 6, bottom: -2, near: 0.5, far: 30 });
+key.shadow.bias = -0.0005;
+scene.add(key);
+const warm = new THREE.DirectionalLight(0xffb066, 1.1);
+warm.position.set(6, 4, 2); scene.add(warm);
+const rim = new THREE.DirectionalLight(0x66c8ff, 1.6);
+rim.position.set(1, 5, -7); scene.add(rim);
+
+// 地面
+const ground = new THREE.Mesh(new THREE.CircleGeometry(12, 64), new THREE.MeshStandardMaterial({ color: 0x1c2438, roughness: 0.55, metalness: 0.25 }));
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+const grid = new THREE.GridHelper(20, 40, 0x3f5b8a, 0x22304a);
+grid.position.y = 0.01; scene.add(grid);
+
+const pet = petName === 'zhanwuyan' ? new Zhanwuyan() : new Shenwuyue();
+scene.add(pet.group);
+
+// 相机朝向：pet 面朝 +Z，预览相机默认在 +Z 前方
+if (cameraMode === 'back') pet.group.rotation.y = Math.PI;
+
+// 截帧模式
+const fixed = q.get('fixed') === '1';
+if (clip !== 'idle') {
+  const def = pet.actions[clip];
+  if (def) {
+    pet.play(clip, { fade: 0, timeScale: 0 });
+    const t = clipT;
+    def.enabled = true; def.paused = true; def.time = t; def.setEffectiveWeight(1);
+    for (const a of Object.values(pet.actions)) if (a !== def) { a.stop(); }
+    pet.currentAction = def; pet.currentName = clip;
+    pet.mixer.update(0);
+  }
+}
+
+window.__pet = pet;
+let last = performance.now();
+const t0 = last;
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (!fixed) {
+    if (clip === 'idle') pet.update(dt, (now - t0) / 1000 + 1.3);
+    else {
+      // 固定姿态后再施加二级动力学
+      pet.update(dt, (now - t0) / 1000 + 1.3);
+      const a = pet.actions[clip]; if (a) a.time = clipT;
+    }
+  } else if (clip === 'idle') {
+    pet.update(0, clipT);
+  }
+  renderer.render(scene, camera);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+window.__ready = true;
+</script>
+</body>
+</html>

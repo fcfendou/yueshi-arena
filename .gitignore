@@ -1,0 +1,7 @@
+apk/arena.keystore
+apk/build-work/
+apk/dist/
+*.log
+node_modules/
+.DS_Store
+Thumbs.db

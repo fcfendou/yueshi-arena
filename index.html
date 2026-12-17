@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>月蚀祭坛 · 神武月 VS 战无炎</title>
+<meta name="description" content="奥拉星上古系双雄：神武月与战无炎的三维电影级战斗竞技场（纯 JS 程序化建模与骨架动画）">
+<link rel="icon" href="data:,">
+<link rel="preload" as="image" href="assets/portraits/105.png">
+<link rel="preload" as="image" href="assets/portraits/111.png">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js" } }
+</script>
+</head>
+<body>
+<div id="app">
+  <canvas id="scene" aria-label="月蚀祭坛三维战斗场景"></canvas>
+  <div id="cinema-bars"><div class="bar top"></div><div class="bar bottom"></div></div>
+
+  <!-- 载入界面 -->
+  <div id="loading">
+    <div class="load-emblem">
+      <div class="ring r1"></div><div class="ring r2"></div><div class="ring r3"></div>
+      <div class="emblem-core">月</div>
+    </div>
+    <div class="load-title">月蚀祭坛</div>
+    <div class="load-sub" id="load-text">正在铸造星穹古战场…</div>
+    <div class="load-bar"><i id="load-fill"></i></div>
+  </div>
+
+  <!-- 三维场景 UI -->
+  <div id="ui" class="is-hidden">
+    <!-- 敌方：神武月 -->
+    <section id="enemy-panel" class="pet-panel enemy glass">
+      <div class="portrait-wrap">
+        <div class="portrait-halo"></div>
+        <img src="assets/portraits/105.png" alt="神武月" draggable="false">
+        <span class="lv-badge">Lv.100</span>
+        <span class="element-tag">上古</span>
+      </div>
+      <div class="pet-info">
+        <div class="name-row">
+          <span class="pet-name">神武月</span>
+          <span class="pet-title">霜月妖狼</span>
+          <span class="star">★9</span>
+        </div>
+        <div class="hp-row">
+          <div class="hp-bar enemy">
+            <div class="hp-lag" id="enemy-hp-lag"></div>
+            <div class="hp-fill" id="enemy-hp-fill"></div>
+            <div class="hp-ticks"></div>
+            <div class="hp-shine"></div>
+          </div>
+          <span class="hp-num" id="enemy-hp-num">900 / 900</span>
+        </div>
+        <div class="tags" id="enemy-tags"></div>
+      </div>
+    </section>
+
+    <!-- 回合牌 -->
+    <div id="round-pill" class="glass">
+      <span class="round-sub">月蚀祭坛 · 星界共鸣</span>
+      <span class="round-main" id="round-text">第 1 回合</span>
+      <span class="round-hint">1-4 选择技能 · C 视角 · 空格 自动 · H 隐藏界面</span>
+    </div>
+
+    <!-- 顶部按钮 -->
+    <div id="top-actions">
+      <button id="btn-camera" class="pill-btn" title="切换运镜（C）"><i class="dot"></i><span>电影运镜</span></button>
+      <button id="btn-auto" class="pill-btn" title="自动战斗（空格）"><i class="dot"></i><span>自动战斗</span></button>
+      <button id="btn-reset" class="pill-btn" title="重新开始（R）"><span>再战</span></button>
+      <button id="btn-sound" class="pill-btn icon" title="声音开关（M）">♪</button>
+      <button id="btn-hide" class="pill-btn icon" title="隐藏界面（H）">◐</button>
+    </div>
+
+    <!-- 战斗日志 -->
+    <aside id="battle-log" class="glass" aria-live="polite"></aside>
+
+    <!-- 技能名横幅 -->
+    <div id="skill-banner">
+      <div class="banner-rule"></div>
+      <div class="banner-body">
+        <span class="banner-caster" id="banner-caster">神武月</span>
+        <span class="banner-name" id="banner-name">天狗食月</span>
+        <span class="banner-kind" id="banner-kind">上古 · 物理</span>
+      </div>
+      <div class="banner-rule"></div>
+    </div>
+
+    <!-- 飘字层 -->
+    <div id="float-layer"></div>
+
+    <!-- 我方：战无炎 -->
+    <section id="player-panel" class="pet-panel player glass">
+      <div class="portrait-wrap">
+        <div class="portrait-halo"></div>
+        <img src="assets/portraits/111.png" alt="战无炎" draggable="false">
+        <span class="lv-badge">Lv.100</span>
+        <span class="element-tag warm">上古</span>
+      </div>
+      <div class="pet-info">
+        <div class="name-row">
+          <span class="pet-name">战无炎</span>
+          <span class="pet-title">逐日金狐</span>
+          <span class="star">★9</span>
+        </div>
+        <div class="hp-row">
+          <div class="hp-bar player">
+            <div class="hp-lag" id="player-hp-lag"></div>
+            <div class="hp-fill" id="player-hp-fill"></div>
+            <div class="hp-ticks"></div>
+            <div class="hp-shine"></div>
+          </div>
+          <span class="hp-num" id="player-hp-num">900 / 900</span>
+        </div>
+        <div class="tags" id="player-tags"></div>
+      </div>
+    </section>
+
+    <!-- 指令区 -->
+    <section id="command-deck">
+      <div class="deck-head">
+        <span class="deck-title">抉择时刻</span>
+        <span class="deck-hint" id="deck-hint">为战无炎选择本回合技能</span>
+      </div>
+      <div id="skill-cards"></div>
+    </section>
+
+    <!-- 技能说明浮窗 -->
+    <div id="skill-tip" class="glass">
+      <div class="tip-top"><b id="tip-name">—</b><span id="tip-meta"></span></div>
+      <p id="tip-desc"></p>
+    </div>
+
+    <!-- 开场卡 -->
+    <div id="intro-card">
+      <div class="intro-pre">奥拉星 · 上古纪元</div>
+      <div class="intro-title"><span class="it-main">月蚀祭坛</span></div>
+      <div class="intro-vs">
+        <div class="iv-side cool"><span class="iv-tag">霜月妖狼</span><b>神武月</b></div>
+        <div class="iv-mark">VS</div>
+        <div class="iv-side warm"><span class="iv-tag">逐日金狐</span><b>战无炎</b></div>
+      </div>
+      <div class="intro-sub">星界共鸣 · 体力翻倍 · 上古双雄的宿命对决</div>
+      <button id="btn-skip-intro" class="intro-skip">点击进入战场</button>
+    </div>
+
+    <!-- 结算 -->
+    <div id="result-overlay" class="is-hidden">
+      <div class="result-card glass">
+        <div class="result-kicker" id="result-kicker">星界共鸣 · 终章</div>
+        <div class="result-title" id="result-title">胜利</div>
+        <div class="result-winner" id="result-winner">战无炎</div>
+        <div class="result-stats" id="result-stats"></div>
+        <div class="result-actions">
+          <button id="btn-again" class="btn-primary">再战一场</button>
+          <button id="btn-watch" class="btn-ghost">自由观赏</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <button id="btn-show-hud" class="is-hidden" title="显示界面（H）">显示界面</button>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
